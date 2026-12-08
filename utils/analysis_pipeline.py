@@ -412,6 +412,7 @@ class AnalysisPipeline:
                 signal_processing_model_name=signal_processing_model_name,
                 diagnosis_classifier_model_name=diagnosis_classifier_model_name,
                 hugging_face_api_key=hugging_face_api_key,
+                errors=errors,
             )
         except Exception as e:
             collect(errors, "analysis", "Run failed", f"model={signal_processing_model_name} error={e}")
@@ -427,6 +428,7 @@ class AnalysisPipeline:
         signal_processing_model_name: str,
         diagnosis_classifier_model_name: str,
         hugging_face_api_key: str,
+        errors: list[str] | None = None,
     ) -> tuple[dict, pd.DataFrame]:
         """Internal implementation: load models, run inference, return (metrics, df_probabilities)."""
         signal_processing_model = load_model(
@@ -442,6 +444,14 @@ class AnalysisPipeline:
                 model_name=signal_processing_model_name,
                 diagnosis_classifier_model_name=diagnosis_classifier_model_name,
                 hugging_face_api_key=hugging_face_api_key,
+            )
+
+        if getattr(signal_processing_model, 'requires_raw_xml', False):
+            return AnalysisPipeline._run_echonext_analysis_impl(
+                model=signal_processing_model,
+                df=df,
+                batch_size=batch_size,
+                errors=errors,
             )
 
         if "77" in signal_processing_model_name:
@@ -530,6 +540,63 @@ class AnalysisPipeline:
                 df_gt=pd.DataFrame(ground_truth, columns=["ground_truth"]), 
                 df_pred=pd.DataFrame(predictions, columns=["predictions"])
             ), df_probabilities
+
+    @staticmethod
+    def _run_echonext_analysis_impl(
+        model,
+        df: pd.DataFrame,
+        batch_size: int,
+        errors: list[str] | None = None,
+    ) -> tuple[dict, pd.DataFrame]:
+        """Run production EchoNext preprocessing and inference on raw MUSE XML rows."""
+        output_names = list(model.output_names)
+        if len(output_names) != 12 or output_names[-1] != 'shd':
+            raise ValueError("EchoNext output labels do not match the production contract")
+
+        rows = []
+        labelled_ground_truth = []
+        labelled_shd_predictions = []
+        for start in tqdm(range(0, len(df), batch_size), desc="EchoNext batches"):
+            waveforms, tabular, metadata = [], [], []
+            for _, row in df.iloc[start:start + batch_size].iterrows():
+                try:
+                    waveform, features = model.preprocessor.preprocess_path(row['ecg_path'])
+                except Exception as error:  # noqa: BLE001 - one malformed row must not abort its batch
+                    source_row = row.get('source_row', '?')
+                    collect(
+                        errors,
+                        "analysis",
+                        f"EchoNext input row {source_row} skipped",
+                        str(error),
+                    )
+                    continue
+                waveforms.append(waveform)
+                tabular.append(features)
+                metadata.append((row['file_name'], row['diagnosis']))
+            if not waveforms:
+                continue
+            probabilities = model((torch.cat(waveforms), torch.cat(tabular))).detach().cpu().numpy()
+            if probabilities.shape != (len(metadata), 12) or not np.isfinite(probabilities).all():
+                raise ValueError("EchoNext returned invalid probabilities")
+            if np.any(probabilities < 0) or np.any(probabilities > 1):
+                raise ValueError("EchoNext returned probabilities outside [0, 1]")
+            for (file_name, diagnosis), prediction in zip(metadata, probabilities):
+                rows.append([file_name, diagnosis] + prediction.tolist())
+                if pd.notna(diagnosis):
+                    labelled_ground_truth.append(int(diagnosis))
+                    labelled_shd_predictions.append(float(prediction[-1]))
+
+        columns = ['file_name', 'ground_truth'] + output_names
+        df_probabilities = pd.DataFrame(rows, columns=columns)
+        if len(labelled_ground_truth) <= 1:
+            logger.warning(
+                "Skipping EchoNext SHD metrics: %d labelled ECG(s)", len(labelled_ground_truth)
+            )
+            return {}, df_probabilities
+        return compute_metrics_binary(
+            df_gt=pd.DataFrame({'ground_truth': labelled_ground_truth}),
+            df_pred=pd.DataFrame({'shd': labelled_shd_predictions}),
+        ), df_probabilities
 
     @staticmethod
     def _log_skipped_pages(model_name: str, n_rows: int, n_done: int) -> None:

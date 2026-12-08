@@ -35,6 +35,7 @@ from utils.files_handler import (
     single_lead_slots,
 )
 from utils.image_preprocessing import check_ecg_page
+from models.echonext_wrapper import EchoNextModel
 from data.image_dataset import PAGE_ERRORS, clear_page_errors
 from utils.log_config import get_logger
 
@@ -292,6 +293,33 @@ def create_image_analysis_dataframe(df: pd.DataFrame, diagnosis_column: str, ecg
                 f"; {formats}" if formats else "")
     return df_analysis
 
+
+def create_echonext_analysis_dataframe(
+    df: pd.DataFrame,
+    diagnosis_column: str,
+    ecg_file_column: str,
+    ecg_path: str,
+) -> pd.DataFrame:
+    """Build EchoNext rows from raw signal paths, retaining unlabeled rows for inference."""
+    selected = df[[diagnosis_column, ecg_file_column]].dropna(subset=[ecg_file_column]).copy()
+    names = selected[ecg_file_column].astype(str)
+    selected = selected[names.map(input_type_of).eq(SIGNAL)]
+    names = selected[ecg_file_column].astype(str)
+    labels = normalize_binary_labels(selected[diagnosis_column], diagnosis_column)
+    analysis = pd.DataFrame(
+        {
+            'diagnosis': labels.tolist(),
+            'ecg_path': [os.path.join(ecg_path, name) for name in names],
+            'file_name': names.tolist(),
+            'source_row': selected.index.tolist(),
+        },
+        columns=['diagnosis', 'ecg_path', 'file_name', 'source_row'],
+    )
+    exists = analysis['ecg_path'].map(os.path.exists).astype(bool)
+    if (~exists).any():
+        logger.warning("EchoNext XML files not found for %s: %d", diagnosis_column, int((~exists).sum()))
+    return analysis[exists].reset_index(drop=True)
+
 # Images that could not be decoded, path -> error (checked once per file per run)
 UNREADABLE_IMAGES: dict[str, str | None] = {}
 
@@ -389,7 +417,12 @@ def main(args: HearWiseArgs):
             if any(select_models(args, diagnosis_column, input_type) for input_type in INPUT_TYPES)
         }
 
-        single_lead_slots(getattr(args, 'single_lead', None))  # reject a bad single_lead before any work
+        slots = single_lead_slots(getattr(args, 'single_lead', None))  # reject a bad single_lead before any work
+        echonext_selected = any(
+            EchoNextModel.name in select_models(args, task, SIGNAL) for task in task_columns
+        )
+        if echonext_selected and slots is not None:
+            raise ValueError("EchoNext requires a native 12-lead MUSE XML; single_lead cannot be used")
         existing_diagnosis_columns, existing_file_columns = validate_dataframe(
             df=df,
             diagnosis_to_file_columns=task_columns
@@ -397,7 +430,21 @@ def main(args: HearWiseArgs):
         # dropna: pandas 3 keeps the NaN of rows without a file in stack()
         file_references = df[existing_file_columns].stack().dropna() if existing_file_columns else pd.Series(dtype=str)
         is_signal = file_references.map(input_type_of).eq(SIGNAL)
-        has_signals = bool(is_signal.any())
+        generic_signal_file_columns = [
+            file_column
+            for task, file_column in task_columns.items()
+            if any(name != EchoNextModel.name for name in select_models(args, task, SIGNAL))
+            and file_column in existing_file_columns
+        ]
+        generic_names = (
+            df[generic_signal_file_columns].stack().dropna()
+            if generic_signal_file_columns else pd.Series(dtype=str)
+        )
+        generic_sources = {
+            os.path.abspath(os.path.join(args.ecg_signals_path, str(name)))
+            for name in generic_names if input_type_of(name) == SIGNAL
+        }
+        has_generic_signals = bool(generic_sources)
         # Include missing sources: their labels must not resolve to another ECG's output.
         # Only signal files are preprocessed into .base64 outputs; images are read as they are.
         validate_signal_paths(
@@ -416,14 +463,17 @@ def main(args: HearWiseArgs):
                 existing_file_columns=existing_file_columns,
                 ecg_path=args.ecg_signals_path
             )
+            df_preprocessing = df_preprocessing[
+                df_preprocessing['ecg_path'].map(os.path.abspath).isin(generic_sources)
+            ].reset_index(drop=True)
             logger.info("Preprocessing dataframe created.")
             if not df_missing.empty:
                 current_date = datetime.now().strftime('%Y%m%d_%H%M%S')
                 missing_files_path = os.path.join(args.output_folder, f'missing_files_{current_date}.csv')
                 save_df(df_missing, missing_files_path)
                 logger.info("Missing files list saved to %s", missing_files_path)
-            if not has_signals:
-                logger.info("No signal files to preprocess.")
+            if not has_generic_signals:
+                logger.info("No legacy signal files to preprocess; EchoNext reads raw MUSE XML directly.")
             else:
                 logger.info("Saving and performing preprocessing...")
                 preprocessed_df = save_and_perform_preprocessing(args, df_preprocessing, errors=errors)
@@ -451,31 +501,37 @@ def main(args: HearWiseArgs):
                         logger.error(message)
                         errors.append(message)
                         continue
-                    if input_type == SIGNAL:
-                        if preprocessing_failed:
-                            continue
-                        logger.info("Creating analysis dataframe for %s...", diagnosis_column)
-                        df_analysis = create_analysis_dataframe(
-                            df=df_rows,
-                            diagnosis_column=diagnosis_column,
-                            ecg_file_column=ecg_file_column,
-                            preprocessing_folder=args.preprocessing_folder,
-                            processed_paths=processed_paths
-                        )
-                        logger.info("Analysis dataframe created for %s.", diagnosis_column)
-                    else:
+                    if input_type == IMAGE:
                         df_analysis = create_image_analysis_dataframe(
                             df=df_rows,
                             diagnosis_column=diagnosis_column,
                             ecg_file_column=ecg_file_column,
                             ecg_path=args.ecg_signals_path
                         )
-                    if df_analysis.empty:
-                        logger.warning("No %s ECG to analyse for %s; %s skipped.",
-                                       input_type, diagnosis_column, ", ".join(model_names))
-                        continue
-
                     for model_name in model_names:
+                        if input_type == SIGNAL and model_name == EchoNextModel.name:
+                            df_analysis = create_echonext_analysis_dataframe(
+                                df=df_rows,
+                                diagnosis_column=diagnosis_column,
+                                ecg_file_column=ecg_file_column,
+                                ecg_path=args.ecg_signals_path,
+                            )
+                        elif input_type == SIGNAL:
+                            if preprocessing_failed:
+                                continue
+                            logger.info("Creating analysis dataframe for %s...", diagnosis_column)
+                            df_analysis = create_analysis_dataframe(
+                                df=df_rows,
+                                diagnosis_column=diagnosis_column,
+                                ecg_file_column=ecg_file_column,
+                                preprocessing_folder=args.preprocessing_folder,
+                                processed_paths=processed_paths
+                            )
+                            logger.info("Analysis dataframe created for %s.", diagnosis_column)
+                        if df_analysis.empty:
+                            logger.warning("No %s ECG to analyse for %s; %s skipped.",
+                                           input_type, diagnosis_column, model_name)
+                            continue
                         logger.info("Performing analysis with %s...", model_name)
                         args.signal_processing_model_name = model_name
                         metrics, df_probabilities = perform_analysis(args=args, df=df_analysis, errors=errors)

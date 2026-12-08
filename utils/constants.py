@@ -23,6 +23,7 @@ from models.siglip2_wrapper import (
     DeepECG_SigLIP2_SHD
 )
 from models.dinov3_wrapper import TASK_MODELS as DINOV3_MODELS
+from models.echonext_wrapper import EchoNextModel
 
 DIAGNOSIS_TO_FILE_COLUMNS = {
     'ecg_machine_diagnosis': '77_classes_ecg_file_name',
@@ -90,7 +91,7 @@ MODEL_MAPPING = {
         'bert': None
     },
     'shd': {
-        SIGNAL: {},
+        SIGNAL: {'echonext': EchoNextModel.name},
         IMAGE: {'deepecg_siglip2': DeepECG_SigLIP2_SHD.name, **_dinov3('shd')},
         'bert': None
     },
