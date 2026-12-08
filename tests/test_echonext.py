@@ -142,7 +142,10 @@ def test_echonext_rejects_non_xml_input(tmp_path, name):
 
 def test_echonext_rejects_unsafe_or_incomplete_xml(tmp_path):
     unsafe = tmp_path / "unsafe.xml"
-    unsafe.write_text('<!DOCTYPE x [<!ENTITY y SYSTEM "file:///etc/passwd">]><RestingECG/>')
+    unsafe.write_text(
+        "<!--" + ("padding" * 700) + "-->"
+        '<!DOCTYPE x [<!ENTITY y SYSTEM "file:///etc/passwd">]><RestingECG/>'
+    )
     with pytest.raises(EchoNextInputError, match="entity declarations"):
         parse_muse_xml(unsafe)
     incomplete = tmp_path / "incomplete.xml"

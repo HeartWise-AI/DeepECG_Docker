@@ -80,8 +80,8 @@ def parse_muse_xml(path: str | Path) -> dict[str, Any]:
         payload = source.read_bytes()
     except OSError:
         raise EchoNextInputError("XML file cannot be read") from None
-    upper_prefix = payload[:4096].upper()
-    if b"<!DOCTYPE" in upper_prefix or b"<!ENTITY" in upper_prefix:
+    upper_payload = payload.upper()
+    if b"<!DOCTYPE" in upper_payload or b"<!ENTITY" in upper_payload:
         raise EchoNextInputError("XML document type and entity declarations are not supported")
     try:
         root = ET.fromstring(payload)
