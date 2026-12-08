@@ -91,7 +91,7 @@ def _snapshot(args) -> Path:
     )
 
 
-def _result(snapshot: Path) -> dict:
+def _result(snapshot: Path, device: torch.device) -> dict:
     missing = [name for name in FILES if not (snapshot / name).is_file()]
     if missing:
         raise ValueError(f"EchoNext snapshot is incomplete: missing {', '.join(missing)}")
@@ -100,7 +100,7 @@ def _result(snapshot: Path) -> dict:
         _write_synthetic_xml(xml_path)
         preprocessor = EchoNextPreprocessor(
             snapshot,
-            torch.device("cpu"),
+            device,
             artifact_hashes=APPROVED_ARTIFACT_SHA256,
         )
         inputs = preprocessor.preprocess_path(xml_path)
@@ -116,10 +116,11 @@ def _result(snapshot: Path) -> dict:
             snapshot / "best_weights.pt", APPROVED_ARTIFACT_SHA256["best_weights.pt"]
         )
         checkpoint = torch.load(
-            io.BytesIO(checkpoint_payload), map_location="cpu", weights_only=True
+            io.BytesIO(checkpoint_payload), map_location=device, weights_only=True
         )
         model = ResNet1dWithTabular()
         model.load_state_dict(checkpoint["model"], strict=True)
+        model.to(device)
         model.eval()
         with torch.no_grad():
             probabilities = torch.sigmoid(model(inputs))[0].cpu().numpy()
@@ -156,7 +157,8 @@ def main() -> int:
         help="print candidate reference JSON for explicit review; never overwrites the fixture",
     )
     args = parser.parse_args()
-    actual = _result(_snapshot(args))
+    snapshot = _snapshot(args)
+    actual = _result(snapshot, torch.device("cpu"))
     if args.print_reference:
         print(json.dumps(actual, indent=2))
         return 0
@@ -170,10 +172,29 @@ def main() -> int:
     ):
         if actual[key] != expected[key]:
             raise AssertionError(f"EchoNext {key} differs from the reviewed reference")
+    tolerance = expected["production_reference"]["output_tolerance"]
     np.testing.assert_allclose(
-        actual["probabilities"], expected["probabilities"], rtol=1e-5, atol=1e-6
+        actual["probabilities"],
+        expected["probabilities"],
+        rtol=tolerance["rtol"],
+        atol=tolerance["atol"],
     )
-    print("EchoNext synthetic MUSE reproducibility check passed")
+    devices = "CPU"
+    if torch.cuda.is_available():
+        gpu = _result(snapshot, torch.device("cuda"))
+        for key in ("repository", "revision", "sha256", "prepared_inputs_sha256", "output_names"):
+            if gpu[key] != actual[key]:
+                raise AssertionError(f"EchoNext GPU {key} differs from CPU")
+        np.testing.assert_allclose(
+            gpu["probabilities"],
+            actual["probabilities"],
+            rtol=tolerance["rtol"],
+            atol=tolerance["atol"],
+        )
+        devices = "CPU and GPU"
+    else:
+        devices = "CPU; GPU unavailable"
+    print(f"EchoNext synthetic MUSE reproducibility check passed ({devices})")
     return 0
 
 
