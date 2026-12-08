@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
+import io
 import json
 import struct
 import xml.etree.ElementTree as ET
@@ -22,6 +24,11 @@ BASIC_LEADS = ("I", "II", "V1", "V2", "V3", "V4", "V5", "V6")
 SAMPLE_COUNTS = {"10000": 4, "5000": 2, "2500": 1}
 MAX_XML_BYTES = 16 * 1024 * 1024
 MAX_ENCODED_LEAD_BYTES = 30_000
+APPROVED_ARTIFACT_SHA256 = {
+    "best_weights.pt": "3e5d8236e24b2d5793eb06d3b98e906b5345b5d551652d70135145574d327313",
+    "tabular_transformer.joblib": "11ba4faec84fad5f3587e15cf0207c4bdc257dc6e2a917eff5d613737b45d862",
+    "waveform_normalization_params.json": "a7f1dd063c1eac9170bcfb811c055fc1cb36ed200c256a8c75e505a0f7d139f8",
+}
 
 TABULAR_COLUMNS = (
     "sex",
@@ -39,8 +46,27 @@ class EchoNextInputError(ValueError):
     """A safe, row-scoped error for unsupported or malformed EchoNext input."""
 
 
-def _children(element: ET.Element | None) -> dict[str, str | None]:
-    return {} if element is None else {child.tag: child.text for child in element}
+def read_verified_artifact(path: str | Path, expected_sha256: str | None = None) -> bytes:
+    """Read one artifact and verify its approved digest before deserialization."""
+    source = Path(path)
+    try:
+        payload = source.read_bytes()
+    except OSError:
+        raise ValueError(f"EchoNext artifact is unreadable: {source.name}") from None
+    if expected_sha256 and hashlib.sha256(payload).hexdigest() != expected_sha256:
+        raise ValueError(f"EchoNext artifact checksum mismatch: {source.name}")
+    return payload
+
+
+def _children(element: ET.Element | None, context: str) -> dict[str, str | None]:
+    values: dict[str, str | None] = {}
+    if element is None:
+        return values
+    for child in element:
+        if child.tag in values:
+            raise EchoNextInputError(f"{context} contains duplicate field {child.tag}")
+        values[child.tag] = child.text
+    return values
 
 
 def _decode_lead(encoded: str | None, sample_count: str | None, lead_id: str) -> np.ndarray:
@@ -71,15 +97,12 @@ def parse_muse_xml(path: str | Path) -> dict[str, Any]:
     if source.suffix.lower() != ".xml":
         raise EchoNextInputError("EchoNext accepts production-format MUSE XML files only")
     try:
-        size = source.stat().st_size
+        with source.open("rb") as stream:
+            payload = stream.read(MAX_XML_BYTES + 1)
     except OSError:
         raise EchoNextInputError("XML file cannot be read") from None
-    if size <= 0 or size > MAX_XML_BYTES:
+    if not payload or len(payload) > MAX_XML_BYTES:
         raise EchoNextInputError("XML file is empty or exceeds the size limit")
-    try:
-        payload = source.read_bytes()
-    except OSError:
-        raise EchoNextInputError("XML file cannot be read") from None
     try:
         decoded_payload = payload.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -92,23 +115,29 @@ def parse_muse_xml(path: str | Path) -> dict[str, Any]:
     except (ET.ParseError, LookupError):
         raise EchoNextInputError("XML is malformed") from None
 
-    demographics = _children(root.find("PatientDemographics"))
-    measurements = _children(root.find("RestingECGMeasurements"))
-    waveform_element = next(
-        (
-            element
-            for element in root.findall("Waveform")
-            if element.findtext("WaveformType") == "Rhythm"
-        ),
-        None,
-    )
-    if waveform_element is None:
+    for element in root.iter():
+        if isinstance(element.tag, str) and "}" in element.tag:
+            element.tag = element.tag.rsplit("}", 1)[-1]
+
+    demographics = _children(root.find("PatientDemographics"), "PatientDemographics")
+    measurements = _children(root.find("RestingECGMeasurements"), "RestingECGMeasurements")
+    rhythm_waveforms = [
+        element
+        for element in root.findall("Waveform")
+        if element.findtext("WaveformType") == "Rhythm"
+    ]
+    if not rhythm_waveforms:
         raise EchoNextInputError("XML has no Rhythm waveform")
+    if len(rhythm_waveforms) > 1:
+        raise EchoNextInputError("XML contains multiple Rhythm waveforms")
+    waveform_element = rhythm_waveforms[0]
 
     encoded_leads: dict[str, dict[str, str | None]] = {}
     for element in waveform_element.findall("LeadData"):
         lead_id = element.findtext("LeadID")
         if lead_id in BASIC_LEADS:
+            if lead_id in encoded_leads:
+                raise EchoNextInputError(f"Rhythm waveform contains duplicate lead {lead_id}")
             encoded_leads[lead_id] = {
                 "WaveFormData": element.findtext("WaveFormData"),
                 "LeadSampleCountTotal": element.findtext("LeadSampleCountTotal"),
@@ -116,6 +145,11 @@ def parse_muse_xml(path: str | Path) -> dict[str, Any]:
     missing = sorted(set(BASIC_LEADS) - set(encoded_leads))
     if missing:
         raise EchoNextInputError(f"Rhythm waveform is missing required lead(s): {', '.join(missing)}")
+    sample_counts = {
+        encoded_leads[lead_id]["LeadSampleCountTotal"] for lead_id in BASIC_LEADS
+    }
+    if len(sample_counts) != 1:
+        raise EchoNextInputError("Rhythm waveform leads have inconsistent sample counts")
 
     leads = {
         lead_id: _decode_lead(
@@ -143,7 +177,12 @@ def parse_muse_xml(path: str | Path) -> dict[str, Any]:
 class EchoNextPreprocessor:
     """Apply the production baseline removal and saved waveform/tabular transforms."""
 
-    def __init__(self, artifact_folder: str | Path, device: torch.device):
+    def __init__(
+        self,
+        artifact_folder: str | Path,
+        device: torch.device,
+        artifact_hashes: dict[str, str] | None = None,
+    ):
         folder = Path(artifact_folder)
         transformer_path = folder / "tabular_transformer.joblib"
         normalization_path = folder / "waveform_normalization_params.json"
@@ -153,8 +192,16 @@ class EchoNextPreprocessor:
                 "waveform_normalization_params.json"
             )
         try:
-            self.tabular_pipeline = joblib.load(transformer_path)
-            self.waveform_normalization = json.loads(normalization_path.read_text())
+            transformer_payload = read_verified_artifact(
+                transformer_path,
+                artifact_hashes.get(transformer_path.name) if artifact_hashes else None,
+            )
+            normalization_payload = read_verified_artifact(
+                normalization_path,
+                artifact_hashes.get(normalization_path.name) if artifact_hashes else None,
+            )
+            self.tabular_pipeline = joblib.load(io.BytesIO(transformer_payload))
+            self.waveform_normalization = json.loads(normalization_payload)
         except Exception as error:  # noqa: BLE001 - joblib may raise library-specific errors
             raise ValueError(f"EchoNext preprocessing artifacts cannot be loaded: {type(error).__name__}") from None
         for _, transformer in getattr(self.tabular_pipeline, "steps", []):
@@ -205,8 +252,10 @@ class EchoNextPreprocessor:
 
     def preprocess_tabular(self, parsed: dict[str, Any]) -> torch.Tensor:
         measurements = parsed["measurements"]
-        row = {
-            "sex": parsed.get("Gender", np.nan),
+        sex = str(parsed.get("Gender") or "").strip().lower()
+        if sex not in {"male", "female"}:
+            raise EchoNextInputError("required EchoNext field sex is missing or invalid")
+        raw_row = {
             "age_at_ecg": parsed.get("PatientAge", np.nan),
             "ventricular_rate": measurements.get("VentricularRate", np.nan),
             "atrial_rate": measurements.get("AtrialRate", np.nan),
@@ -214,14 +263,25 @@ class EchoNextPreprocessor:
             "qrs_duration": measurements.get("QRSDuration", np.nan),
             "qt_corrected": measurements.get("QTCorrected", np.nan),
         }
+        row = {"sex": sex}
+        for column, value in raw_row.items():
+            try:
+                numeric = float(value)
+            except (TypeError, ValueError):
+                raise EchoNextInputError(
+                    f"required EchoNext field {column} is missing or invalid"
+                ) from None
+            if not np.isfinite(numeric):
+                raise EchoNextInputError(
+                    f"required EchoNext field {column} is missing or invalid"
+                )
+            row[column] = numeric
         frame = pd.DataFrame([row])
         frame["sex_clean"] = (
-            frame["sex"].fillna("").astype(str).str.lower().map(
+            frame["sex"].astype(str).str.lower().map(
                 lambda value: 1 if value == "male" else 0 if value == "female" else np.nan
             )
         )
-        frame["atrial_rate"] = frame["atrial_rate"].fillna(0)
-        frame["pr_interval"] = frame["pr_interval"].fillna(0)
         try:
             scaled = self.tabular_pipeline.transform(frame[list(TABULAR_FLOAT_COLUMNS)])
         except Exception:  # noqa: BLE001 - convert sklearn version/type errors to a safe row error

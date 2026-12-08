@@ -165,7 +165,9 @@ EchoNext is opt-in and follows the production DeepECG contract instead: it reads
 Rhythm waveform at 2500, 5000 or 10000 samples per recorded lead, derives the four augmented leads,
 removes baseline wander and combines the waveform with age, sex, ventricular/atrial rate, PR interval,
 QRS duration and corrected QT. It accepts raw MUSE XML only—NPY, CLSA XML and `single_lead` are not
-supported—and requires a Hugging Face token with read access to the private repository.
+supported—and requires a Hugging Face token with read access to the private repository. All seven
+metadata fields are required; an invalid row is reported and skipped rather than imputed. XML paths
+must resolve within `ecg_signals_path`.
 
 The EchoNext probabilities CSV contains `ground_truth` plus the production outputs, in this order:
 `lvef_lte_45`, `lvwt_gte_13`, `aortic_stenosis_moderate_severe`,

@@ -1,13 +1,16 @@
 """Real-weight EchoNext reproducibility check on a synthetic MUSE ECG.
 
 The fixture contains no patient data: its eight recorded leads are deterministic integer
-ramps and its demographics are invented.  By default the script downloads the manifest-pinned
-private snapshot.  ``--snapshot`` validates a local snapshot without network access.
+ramps and its demographics are invented.  Its reviewed prepared-input hashes and outputs were
+generated independently with the approved DeepECG production EchoNext implementation.  By
+default the script downloads the manifest-pinned private snapshot.  ``--snapshot`` validates a
+local snapshot without network access.
 """
 
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
 import struct
@@ -27,7 +30,12 @@ from models.echonext_wrapper import (
     ResNet1dWithTabular,
 )
 from utils.credentials import read_api_key
-from utils.echonext_preprocessing import BASIC_LEADS, EchoNextPreprocessor
+from utils.echonext_preprocessing import (
+    APPROVED_ARTIFACT_SHA256,
+    BASIC_LEADS,
+    EchoNextPreprocessor,
+    read_verified_artifact,
+)
 from utils.huggingface_wrapper import HuggingFaceWrapper
 from utils.model_manifest import model_entry
 
@@ -90,9 +98,26 @@ def _result(snapshot: Path) -> dict:
     with tempfile.TemporaryDirectory() as temporary:
         xml_path = Path(temporary) / "synthetic_muse.xml"
         _write_synthetic_xml(xml_path)
-        preprocessor = EchoNextPreprocessor(snapshot, torch.device("cpu"))
+        preprocessor = EchoNextPreprocessor(
+            snapshot,
+            torch.device("cpu"),
+            artifact_hashes=APPROVED_ARTIFACT_SHA256,
+        )
         inputs = preprocessor.preprocess_path(xml_path)
-        checkpoint = torch.load(snapshot / "best_weights.pt", map_location="cpu", weights_only=True)
+        prepared_inputs_sha256 = {
+            "waveform": hashlib.sha256(
+                inputs[0].detach().cpu().contiguous().numpy().tobytes()
+            ).hexdigest(),
+            "tabular": hashlib.sha256(
+                inputs[1].detach().cpu().contiguous().numpy().tobytes()
+            ).hexdigest(),
+        }
+        checkpoint_payload = read_verified_artifact(
+            snapshot / "best_weights.pt", APPROVED_ARTIFACT_SHA256["best_weights.pt"]
+        )
+        checkpoint = torch.load(
+            io.BytesIO(checkpoint_payload), map_location="cpu", weights_only=True
+        )
         model = ResNet1dWithTabular()
         model.load_state_dict(checkpoint["model"], strict=True)
         model.eval()
@@ -102,6 +127,7 @@ def _result(snapshot: Path) -> dict:
         "repository": ECHONEXT_REPOSITORY,
         "revision": model_entry(ECHONEXT_REPOSITORY)["revision"],
         "sha256": {name: _sha256(snapshot / name) for name in FILES},
+        "prepared_inputs_sha256": prepared_inputs_sha256,
         "output_names": [
             "lvef_lte_45",
             "lvwt_gte_13",
@@ -135,7 +161,13 @@ def main() -> int:
         print(json.dumps(actual, indent=2))
         return 0
     expected = json.loads(REFERENCE.read_text())
-    for key in ("repository", "revision", "sha256", "output_names"):
+    for key in (
+        "repository",
+        "revision",
+        "sha256",
+        "prepared_inputs_sha256",
+        "output_names",
+    ):
         if actual[key] != expected[key]:
             raise AssertionError(f"EchoNext {key} differs from the reviewed reference")
     np.testing.assert_allclose(

@@ -5,13 +5,18 @@ model consumes a 10-second, 250 Hz MUSE waveform plus seven ECG-demographic feat
 returns the twelve probabilities listed in ``output_names``.
 """
 
+import io
 from pathlib import Path
 
 import torch
 from torch import nn
 
 from models.heartwise_model_factory import HeartWiseModelFactory
-from utils.echonext_preprocessing import EchoNextPreprocessor
+from utils.echonext_preprocessing import (
+    APPROVED_ARTIFACT_SHA256,
+    EchoNextPreprocessor,
+    read_verified_artifact,
+)
 from utils.huggingface_wrapper import HuggingFaceWrapper
 from utils.log_config import get_logger
 
@@ -181,13 +186,20 @@ class EchoNextModel(HeartWiseModelFactory):
         checkpoint_path = snapshot / "best_weights.pt"
         if not checkpoint_path.is_file():
             raise ValueError("EchoNext snapshot is missing best_weights.pt")
-        checkpoint = torch.load(checkpoint_path, map_location=self.device, weights_only=True)
+        checkpoint_payload = read_verified_artifact(
+            checkpoint_path, APPROVED_ARTIFACT_SHA256[checkpoint_path.name]
+        )
+        checkpoint = torch.load(
+            io.BytesIO(checkpoint_payload), map_location=self.device, weights_only=True
+        )
         if not isinstance(checkpoint, dict) or not isinstance(checkpoint.get("model"), dict):
             raise TypeError("EchoNext checkpoint does not contain a model state dictionary")
         self.model.load_state_dict(checkpoint["model"], strict=True)
         self.model.to(self.device)
         self.model.eval()
-        self.preprocessor = EchoNextPreprocessor(snapshot, self.device)
+        self.preprocessor = EchoNextPreprocessor(
+            snapshot, self.device, artifact_hashes=APPROVED_ARTIFACT_SHA256
+        )
         logger.info("Model %s loaded on %s", model_name, self.device)
 
     def __call__(self, inputs: tuple[torch.Tensor, torch.Tensor]) -> torch.Tensor:

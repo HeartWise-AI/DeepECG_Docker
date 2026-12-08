@@ -1,5 +1,6 @@
 import os
 import sys
+from pathlib import Path
 
 # Route the CVD task before importing legacy model/preprocessing dependencies.
 if __name__ == '__main__' and any(a == '--task' or a.startswith('--task=') for a in sys.argv[1:]):
@@ -305,11 +306,32 @@ def create_echonext_analysis_dataframe(
     names = selected[ecg_file_column].astype(str)
     selected = selected[names.map(input_type_of).eq(SIGNAL)]
     names = selected[ecg_file_column].astype(str)
+    base_path = Path(ecg_path).resolve()
+    resolved_paths: list[Path | None] = []
+    inside = []
+    for name in names:
+        candidate = Path(name) if Path(name).is_absolute() else base_path / name
+        try:
+            resolved = candidate.resolve()
+            keep = resolved.is_relative_to(base_path)
+        except (OSError, RuntimeError):
+            resolved, keep = None, False
+        resolved_paths.append(resolved)
+        inside.append(keep)
+    if not all(inside):
+        logger.warning(
+            "EchoNext paths outside ecg_signals_path rejected for %s: %d",
+            diagnosis_column,
+            inside.count(False),
+        )
+    selected = selected[inside].copy()
+    names = selected[ecg_file_column].astype(str)
+    resolved_paths = [path for path, keep in zip(resolved_paths, inside) if keep and path]
     labels = normalize_binary_labels(selected[diagnosis_column], diagnosis_column)
     analysis = pd.DataFrame(
         {
             'diagnosis': labels.tolist(),
-            'ecg_path': [os.path.join(ecg_path, name) for name in names],
+            'ecg_path': [str(path) for path in resolved_paths],
             'file_name': names.tolist(),
             'source_row': selected.index.tolist(),
         },
@@ -427,9 +449,6 @@ def main(args: HearWiseArgs):
             df=df,
             diagnosis_to_file_columns=task_columns
         )
-        # dropna: pandas 3 keeps the NaN of rows without a file in stack()
-        file_references = df[existing_file_columns].stack().dropna() if existing_file_columns else pd.Series(dtype=str)
-        is_signal = file_references.map(input_type_of).eq(SIGNAL)
         generic_signal_file_columns = [
             file_column
             for task, file_column in task_columns.items()
@@ -447,10 +466,7 @@ def main(args: HearWiseArgs):
         has_generic_signals = bool(generic_sources)
         # Include missing sources: their labels must not resolve to another ECG's output.
         # Only signal files are preprocessed into .base64 outputs; images are read as they are.
-        validate_signal_paths(
-            os.path.join(args.ecg_signals_path, name)
-            for name in file_references[is_signal]
-        )
+        validate_signal_paths(generic_sources)
         set_up_directories(args)
 
         preprocessing_failed = False

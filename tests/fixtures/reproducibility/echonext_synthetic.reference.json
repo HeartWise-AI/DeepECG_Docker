@@ -1,10 +1,24 @@
 {
   "repository": "heartwise/echonext-mhi",
   "revision": "0e9d416cddb312f1364c19b36c7af14012f4981f",
+  "production_reference": {
+    "implementation": "approved DeepECG production EchoNext",
+    "source_revision": "bbae0e2f77e6a652131c6b534675446bab43df6b",
+    "fixture": "synthetic identifier-free MUSE Rhythm XML",
+    "prepared_input_comparison": "byte-identical float32 tensors",
+    "output_tolerance": {
+      "rtol": 1e-05,
+      "atol": 1e-06
+    }
+  },
   "sha256": {
     "best_weights.pt": "3e5d8236e24b2d5793eb06d3b98e906b5345b5d551652d70135145574d327313",
     "tabular_transformer.joblib": "11ba4faec84fad5f3587e15cf0207c4bdc257dc6e2a917eff5d613737b45d862",
     "waveform_normalization_params.json": "a7f1dd063c1eac9170bcfb811c055fc1cb36ed200c256a8c75e505a0f7d139f8"
+  },
+  "prepared_inputs_sha256": {
+    "waveform": "3280d37bfcf98da33326d7b6aad7dbfab3deb49508a4d92dd64d65c3c646fac7",
+    "tabular": "7ef5e79c927193d16811552274c16def82271b784eafc57a62078b5e0456cad7"
   },
   "output_names": [
     "lvef_lte_45",
