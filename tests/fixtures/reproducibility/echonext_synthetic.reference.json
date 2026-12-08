@@ -1,0 +1,37 @@
+{
+  "repository": "heartwise/echonext-mhi",
+  "revision": "0e9d416cddb312f1364c19b36c7af14012f4981f",
+  "sha256": {
+    "best_weights.pt": "3e5d8236e24b2d5793eb06d3b98e906b5345b5d551652d70135145574d327313",
+    "tabular_transformer.joblib": "11ba4faec84fad5f3587e15cf0207c4bdc257dc6e2a917eff5d613737b45d862",
+    "waveform_normalization_params.json": "a7f1dd063c1eac9170bcfb811c055fc1cb36ed200c256a8c75e505a0f7d139f8"
+  },
+  "output_names": [
+    "lvef_lte_45",
+    "lvwt_gte_13",
+    "aortic_stenosis_moderate_severe",
+    "aortic_regurgitation_moderate_severe",
+    "mitral_regurgitation_moderate_severe",
+    "tricuspid_regurgitation_moderate_severe",
+    "pulmonary_regurgitation_moderate_severe",
+    "rv_systolic_dysfunction_moderate_severe",
+    "pericardial_effusion_moderate_large",
+    "pasp_gte_45",
+    "tr_max_gte_32",
+    "shd"
+  ],
+  "probabilities": [
+    0.5209189057350159,
+    0.632002592086792,
+    0.44373542070388794,
+    0.5652169585227966,
+    0.5023779273033142,
+    0.4919726550579071,
+    0.5176676511764526,
+    0.5206372141838074,
+    0.49906113743782043,
+    0.5611960887908936,
+    0.5507379770278931,
+    0.6414874196052551
+  ]
+}

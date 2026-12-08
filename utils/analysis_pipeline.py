@@ -25,6 +25,7 @@ from utils.constants import (
     IMAGE
 )
 from utils.ecg_signal_processor import ECGSignalProcessor
+from utils.echonext_preprocessing import EchoNextInputError
 from utils.log_config import get_logger
 from utils.error_collector import collect
 
@@ -561,7 +562,7 @@ class AnalysisPipeline:
             for _, row in df.iloc[start:start + batch_size].iterrows():
                 try:
                     waveform, features = model.preprocessor.preprocess_path(row['ecg_path'])
-                except Exception as error:  # noqa: BLE001 - one malformed row must not abort its batch
+                except EchoNextInputError as error:
                     source_row = row.get('source_row', '?')
                     collect(
                         errors,
