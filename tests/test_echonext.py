@@ -154,6 +154,26 @@ def test_echonext_rejects_unsafe_or_incomplete_xml(tmp_path):
         parse_muse_xml(incomplete)
 
 
+def test_echonext_rejects_non_utf8_and_unknown_xml_encodings(tmp_path):
+    utf16 = tmp_path / "utf16.xml"
+    utf16.write_bytes(
+        ('<!DOCTYPE x [<!ENTITY rhythm "Rhythm">]>'
+         '<RestingECG><Waveform><WaveformType>&rhythm;</WaveformType>'
+         '</Waveform></RestingECG>').encode("utf-16")
+    )
+    with pytest.raises(EchoNextInputError, match="UTF-8"):
+        parse_muse_xml(utf16)
+
+    unknown = tmp_path / "unknown.xml"
+    unknown.write_text(
+        '<?xml version="1.0" encoding="bogus"?>'
+        '<RestingECG><Waveform><WaveformType>Rhythm</WaveformType>'
+        '</Waveform></RestingECG>'
+    )
+    with pytest.raises(EchoNextInputError, match="malformed"):
+        parse_muse_xml(unknown)
+
+
 def test_production_architecture_contract():
     model = ResNet1dWithTabular()
     model.eval()

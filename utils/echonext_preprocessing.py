@@ -80,12 +80,16 @@ def parse_muse_xml(path: str | Path) -> dict[str, Any]:
         payload = source.read_bytes()
     except OSError:
         raise EchoNextInputError("XML file cannot be read") from None
-    upper_payload = payload.upper()
-    if b"<!DOCTYPE" in upper_payload or b"<!ENTITY" in upper_payload:
+    try:
+        decoded_payload = payload.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise EchoNextInputError("XML must use UTF-8 encoding") from None
+    upper_payload = decoded_payload.upper()
+    if "<!DOCTYPE" in upper_payload or "<!ENTITY" in upper_payload:
         raise EchoNextInputError("XML document type and entity declarations are not supported")
     try:
         root = ET.fromstring(payload)
-    except ET.ParseError:
+    except (ET.ParseError, LookupError):
         raise EchoNextInputError("XML is malformed") from None
 
     demographics = _children(root.find("PatientDemographics"))
