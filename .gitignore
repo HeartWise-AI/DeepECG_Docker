@@ -22,6 +22,7 @@ ecg_signals_analysis_cleaned_ecg_signals.csv
 !tests/fixtures/reproducibility/data_rows_reproducibility_50.reference.json
 !tests/fixtures/reproducibility/data_rows_png_reproducibility_25.csv
 !tests/fixtures/reproducibility/data_rows_png_reproducibility_25.reference.json
+!tests/fixtures/reproducibility/echonext_synthetic.reference.json
 notebooks/ptb-xl_lite
 notebooks/README.md
 notebooks/ssl_pretrained_model

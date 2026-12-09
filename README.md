@@ -27,8 +27,8 @@ This pipeline offers 3 modes of processing:
 
 ## 🚀 Features
 
-- **14 pinned inference models** in one image (8 signal, 5 image, 1 text; full list in [Models](#models)):
-  - Signal models (12-lead XML or NPY): WCR and EfficientNetV2, each for 77 classes, LVEF <= 40%, LVEF < 50% and incident AFib at 5 years
+- **15 pinned inference models** in one image (9 signal, 5 image, 1 text; full list in [Models](#models)):
+  - Signal models: WCR and EfficientNetV2 on 12-lead XML or NPY, each for 77 classes, LVEF <= 40%, LVEF < 50% and incident AFib at 5 years; production EchoNext on raw MUSE XML for structural heart disease
   - Image models (ECG page PNG or JPEG, or vector PDF report): DeepECG-SigLIP2 for 77 classes, SHD, LVEF <= 40%, LVEF < 50% and incident AFib at 5 years; DeepECG-DINOv3 (frozen probes on the DINOv3-SigLIP2 encoder) for the same five plus HCM and acute coronary occlusion (ACO)
   - BERT (English/French) that turns the machine diagnosis text into 77-class ground truth for metrics
 - **Input type detected per file** from its extension: XML, NPY, PNG, JPEG and PDF rows can be mixed in one CSV, with no format flag (see [Input data formats](#input-data-formats))
@@ -146,7 +146,7 @@ DeepECG_Docker/
 
 Every model below is pinned to an exact Hugging Face commit in [`models/manifest.json`](models/manifest.json) (the ancestry folds in [`ancestry/model_manifest.json`](ancestry/model_manifest.json)). Which models run for a task is set in `heartwise.config` with `signal_models` and `image_models`; the per-task mapping is `MODEL_MAPPING` in [`utils/constants.py`](utils/constants.py). Output files are named after the value in the "Model name" column.
 
-### Signal models (12-lead XML or NPY)
+### Signal models
 
 | Architecture | Config value (`signal_models`) | Model name | Task | CSV label / file column | Weights |
 | --- | --- | --- | --- | --- | --- |
@@ -158,6 +158,24 @@ Every model below is pinned to an exact Hugging Face commit in [`models/manifest
 | EfficientNetV2 | `efficientnet` | `efficientnetv2_lvef_equal_under_40` | LVEF <= 40% | `lvef_40` / `lvef_40_ecg_file_name` | [`heartwise/efficientnetv2_lvef_equal_under_40`](https://huggingface.co/heartwise/efficientnetv2_lvef_equal_under_40) |
 | EfficientNetV2 | `efficientnet` | `efficientnetv2_lvef_under_50` | LVEF < 50% | `lvef_50` / `lvef_50_ecg_file_name` | [`heartwise/efficientnetv2_lvef_under_50`](https://huggingface.co/heartwise/efficientnetv2_lvef_under_50) |
 | EfficientNetV2 | `efficientnet` | `efficientnetv2_afib_5y` | Incident AFib at 5 years | `afib_5y` / `afib_ecg_file_name` | [`heartwise/efficientnetv2_afib_5y`](https://huggingface.co/heartwise/efficientnetv2_afib_5y) |
+| EchoNext (production DeepECG) | `echonext` | `echonext` | Structural heart disease (SHD), with 12 component probabilities | `shd` / `shd_ecg_file_name` | `heartwise/echonext-mhi` (private; read access required) |
+
+WCR and EfficientNetV2 accept the ordinary 12-lead XML/NPY path and its shared preprocessing.
+EchoNext is opt-in and follows the production DeepECG contract instead: it reads a raw GE MUSE XML
+Rhythm waveform at 2500, 5000 or 10000 samples per recorded lead, derives the four augmented leads,
+removes baseline wander and combines the waveform with age, sex, ventricular/atrial rate, PR interval,
+QRS duration and corrected QT. It accepts raw MUSE XML only—NPY, CLSA XML and `single_lead` are not
+supported—and requires a Hugging Face token with read access to the private repository. All seven
+metadata fields are required; an invalid row is reported and skipped rather than imputed. XML paths
+must resolve within `ecg_signals_path`.
+
+The EchoNext probabilities CSV contains `ground_truth` plus the production outputs, in this order:
+`lvef_lte_45`, `lvwt_gte_13`, `aortic_stenosis_moderate_severe`,
+`aortic_regurgitation_moderate_severe`, `mitral_regurgitation_moderate_severe`,
+`tricuspid_regurgitation_moderate_severe`, `pulmonary_regurgitation_moderate_severe`,
+`rv_systolic_dysfunction_moderate_severe`, `pericardial_effusion_moderate_large`, `pasp_gte_45`,
+`tr_max_gte_32` and `shd`. The Docker pipeline reports raw probabilities and computes binary metrics
+against the `shd` output when labels are present; it does not apply a diagnostic threshold.
 
 ### Image models (ECG page PNG or JPEG, or PDF report)
 
@@ -171,7 +189,8 @@ One shared SigLIP-2 ViT-B/16 encoder ([`heartwise/SigLIP-2_BaseEncoder`](https:/
 | `deepecg_siglip2_lvef_under_50` | LVEF < 50% | `lvef_50` / `lvef_50_ecg_file_name` | [`heartwise/SigLIP2_LVEF_under_50`](https://huggingface.co/heartwise/SigLIP2_LVEF_under_50) |
 | `deepecg_siglip2_afib_5y` | Incident AFib at 5 years | `afib_5y` / `afib_ecg_file_name` | [`heartwise/SigLIP2_AFIB_5Y`](https://huggingface.co/heartwise/SigLIP2_AFIB_5Y) |
 
-SHD has an image model only: a `shd_ecg_file_name` that points to a signal file gets no prediction.
+SHD signal files are scored only when `signal_models` includes `echonext`; the default signal selection
+remains `efficientnet,wcr`, so enabling EchoNext does not change existing deployments.
 
 ### DINOv3 image models (ECG page PNG or JPEG, or PDF report)
 
@@ -277,7 +296,7 @@ formats below. Paths are relative to `ecg_signals_path` (`/app/ecg_signals` in D
 
 | Format | Extension | Goes to | What is accepted | Template |
 | --- | --- | --- | --- | --- |
-| XML, MHI layout | `.xml` | Signal models | `Waveform.LeadData` blocks with a `LeadID` per lead (GE MUSE style export) | [data_rows_template_xml.csv](inputs/data_rows_template_xml.csv) |
+| XML, MHI layout | `.xml` | Signal models | `Waveform.LeadData` blocks with a `LeadID` per lead (GE MUSE style export). EchoNext additionally requires a `Rhythm` waveform, recorded leads I, II and V1-V6, supported sample counts, demographics and resting ECG measurements. | [data_rows_template_xml.csv](inputs/data_rows_template_xml.csv) |
 | XML, CLSA layout | `.xml` | Signal models | `RestingECGMeasurements` with `LeadOrder` and per-lead `StripData.WaveformData` (CardioSoft style) | [data_rows_template_xml.csv](inputs/data_rows_template_xml.csv) |
 | NumPy array | `.npy` | Signal models | 12 leads, `(samples, 12)` or `(12, samples)`, at least 2500 samples; longer signals are downsampled by an integer step to 2500 (10 s at 250 Hz). Arrays with NaN are refused. With `single_lead` set, one lead of shape `(2500,)`, `(2500, 1)` or `(1, 2500)` ([Single-lead input](#single-lead-input)) | [data_rows_template_npy.csv](inputs/data_rows_template_npy.csv) |
 | ECG page image | `.png`, `.jpg`, `.jpeg` | Image models | A rendered 12-lead page; a real non-animated PNG or single-picture JPEG, at most 50 megapixels ([DeepECG-PNG](#️-deepecg-png-ecg-images)) | [data_rows_template_png.csv](inputs/data_rows_template_png.csv) |
@@ -360,7 +379,7 @@ CSV and metrics JSON/CSV per selected model and task.
      'afib_5y': 'afib_ecg_file_name',
      'lvef_40': 'lvef_40_ecg_file_name',
      'lvef_50': 'lvef_50_ecg_file_name',
-     'shd': 'shd_ecg_file_name'          # image models only
+     'shd': 'shd_ecg_file_name'          # images, or raw MUSE XML with EchoNext enabled
      ```
    - A file column may list **signals** (`.xml`, `.npy`), **ECG page images** (`.png`, `.jpg`, `.jpeg`) or **ECG PDF reports** (`.pdf`), mixed
      in the same CSV: the input type of each file is detected from its extension (there is no flag), and each
@@ -384,7 +403,7 @@ CSV and metrics JSON/CSV per selected model and task.
      - `batch_size`: Defines the batch size for processing the data. Example: `32`.
      - `output_folder`: The directory where the output files will be saved. Example: `/app/outputs`.
      - `hugging_face_api_key_path`: The path to the file containing the HuggingFace API key. Example: `/app/api_key.json`.
-     - `signal_models`: Models run on signal files (`.xml`, `.npy`), comma-separated, among `efficientnet`, `wcr`. Example: `efficientnet,wcr`.
+     - `signal_models`: Models run on signal files, comma-separated, among `efficientnet`, `wcr` and `echonext`. EchoNext applies only to the SHD task and accepts production-format MUSE XML only. Example: `efficientnet,wcr,echonext`.
      - `image_models`: Models run on ECG page images (`.png`, `.jpg`, `.jpeg`) and ECG PDF reports (`.pdf`), among `deepecg_siglip2`, `deepecg_dinov3` (clean probes) and `deepecg_dinov3_aug` (augmented probes). Example: `deepecg_siglip2` or `deepecg_dinov3`.
      - `data_path`: The path to the input CSV file containing the data. Example: `/app/inputs/data_rows_template.csv`.
      - `mode`: The mode of the pipeline (overwriten by docker command line). Example: `analysis` | `preprocessing` | `full_run`.
@@ -408,11 +427,13 @@ longer signals are downsampled as for 12-lead files). Set `single_lead` in `hear
 | `I`, `II`, ..., `V6` | The lead goes into that lead only; the other 11 are zero. |
 | A list, for example `V1,V2,V3,V4,V5,V6` | The lead is copied into the listed leads; the others are zero. Each lead once, separated by commas. |
 
-Single-lead signals then go through the same preprocessing and models as 12-lead ECGs and give the same
+Single-lead signals then go through the same legacy preprocessing and models as 12-lead ECGs and give the same
 output files (77 probabilities per ECG). The PTB-XL power scaling and line-noise cleaning use the lead that has the signal (lead I for 12-lead
 input). XML files are always read as 12-lead. With a lead name or a list, every file of the run is scaled and
 cleaned on that lead (the first of a list), 12-lead files included, so run 12-lead and single-lead files
 separately.
+
+EchoNext cannot be combined with `single_lead`; the pipeline rejects that configuration before inference.
 
 A lead copied into several leads, or left at zero, is not a 12-lead tracing: the models were trained on real
 12-lead ECGs, so treat single-lead results as a separate use that needs its own validation.

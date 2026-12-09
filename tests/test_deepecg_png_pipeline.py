@@ -367,10 +367,12 @@ def test_select_models():
     ns = argparse.Namespace(models={})
     assert pipeline.select_models(ns, 'lvef_40', SIGNAL) == ['efficientnetv2_lvef_equal_under_40', 'wcr_lvef_equal_under_40']
     assert pipeline.select_models(ns, 'lvef_40', IMAGE) == ['deepecg_siglip2_lvef_equal_under_40']
-    assert pipeline.select_models(ns, 'shd', SIGNAL) == []           # no signal model for shd
+    assert pipeline.select_models(ns, 'shd', SIGNAL) == []           # EchoNext is opt-in
     ns.models = {'signal_models': ['wcr']}
     assert pipeline.select_models(ns, 'lvef_50', SIGNAL) == ['wcr_lvef_under_50']
     assert pipeline.select_models(ns, 'afib_5y', SIGNAL) == ['wcr_afib_5y']
+    ns.models = {'signal_models': ['echonext']}
+    assert pipeline.select_models(ns, 'shd', SIGNAL) == ['echonext']
 
 
 @pytest.mark.parametrize('models, message', [
