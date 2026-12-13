@@ -32,8 +32,11 @@ def prepare():
     previous = json.loads(Path('/work/reference.json').read_text())['model_manifest']
     manifest = {}
     # This XML test enables WCR and EfficientNet plus BERT, not image models.
+    # Only the signal families the run step selects (signal_models:wcr,efficientnet); later
+    # families such as echonext (shd) are outside this test's recorded reference.
     names = {name for config in MODEL_MAPPING.values()
-             for name in [*config[SIGNAL].values(), config['bert']] if name is not None}
+             for name in [*(config[SIGNAL].get(kind) for kind in ('wcr', 'efficientnet')),
+                          config['bert']] if name is not None}
     if names != set(previous):
         raise ValueError('Configured models do not match the reference')
     for name in sorted(names):

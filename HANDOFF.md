@@ -1,26 +1,31 @@
 # HANDOFF: DeepECG_Docker
 
-Mirrors the Notion page "handoff.md: DeepECG_Docker (PRs merged, Docker checks pending)" under
+Mirrors the Notion page "handoff.md: DeepECG_Docker (Docker checks done, PACS-AI plan)" under
 DeepECG Home (https://app.notion.com/p/4350855e87b681bd9358c987f04ea64c).
 Repo: https://github.com/HeartWise-AI/DeepECG_Docker, branch `feat/ra-handoff-sbar` (PR #116).
-Last update: 2026-12-13 11:35 EST, Robert Avram with Claude Code. **Session closed.**
+Last update: 2026-12-13 14:10 EST, Robert Avram with Claude Code. **Session closed.**
 
 ## S, Situation
 
 - Done: PRs #101 (PDF inputs), #89 (CLSA incident CVD, own Dockerfile), #102 (merge-gate skill),
-  #106 (README model inventory) and #115 (this handoff, first version) are merged. `main` is at `cc6c022`.
+  #106 (README model inventory), #115 (this handoff, first version) and #117 (ECG reproducibility worker fix
+  and Docker check results) are merged. `main` is at `82174be`.
+- 2026-12-13: the Docker checks for #101 and #89 were run on sgbmavram01 (Docker, RTX 3090 and A5000,
+  driver 570 / CUDA 12.8). Results in Assessment; artifacts in `~/deepecg-docker-build-runs/` there.
 - Merged branches deleted locally and on GitHub on 2026-12-13: `clsa-cvd-task`, `issue_100/pdf-inputs`,
   `feat/ra-readme-model-inventory`, `feat/deepecg-png-siglip2`. Each tip was the head of a merged PR
   (#89, #101, #106, #85), so nothing was lost.
 - Running: nothing from this work. No tmux session, background job or GPU job. (On the dev server,
   tmux `ffr_3v`, GPU PID 1561562 and the DeepECG_STROKE Claude session belong to other work.)
-- Waiting on: Jacques's review of PR #116 (this file). Nobody else is waiting on this work.
+- Waiting on: Jacques's review of PR #116 (this file) and a post-merge review of #117. Robert's go-ahead on the
+  PACS-AI deployment plan (Recommendation 5).
 - Open issue: #78 (EfficientNetV2 thresholds missing).
 
 ## B, Background
 
 - **Data:** no dataset was read or written. Tests use synthetic inputs and the repo fixtures.
 - **Models read (not modified):**
+  - On sgbmavram01 these folders are under `/mnt/data1/models`, not `/media/data1/models`.
   - CLSA CVD bundle: `/media/data1/models/DeepECG-SSL/DeepECG_SSL_WCRv2_CLSA_CVD_v1` (5 fold safetensors in `weights/`)
   - SSL encoder: `/media/data1/models/DeepECG-SSL/wcr-v2/deepecg-ssl-v2-wcr-amp-preserved-encoder.pt`
   - Hugging Face: `heartwise/DeepECG-SSL-CLSA-CVD`
@@ -60,6 +65,8 @@ Last update: 2026-12-13 11:35 EST, Robert Avram with Claude Code. **Session clos
   - 2026-12-13, Robert: delete the merged branches; #115 was squash-merged with the admin bypass.
   - 2026-12-13: from now on, session closings follow the `heartwise-session-handoff` skill.
     Under that skill, inference-repo PRs stay open for Jacques, so this PR (#116) is not merged.
+  - 2026-12-13: #117 (test-script fix plus results) was squash-merged with the admin bypass before that rule
+    was noticed in this page; it needs Jacques's post-merge review.
 
 ## A, Assessment
 
@@ -70,22 +77,31 @@ Last update: 2026-12-13 11:35 EST, Robert Avram with Claude Code. **Session clos
 | CLSA CVD real weights, golden values | 22/22 passed; 5 folds strict-loaded; within 1e-6 | Executed on CPU, CVD stack |
 | CVD folds in the main image stack | Strict load fails (`weight_g/weight_v` vs `parametrizations` keys) | Executed; reason for the separate image |
 | README inventory vs code | Matches `models/manifest.json` and `MODEL_MAPPING` | Inspected |
-| In-Docker reproducibility (#101) | Not run | No Docker on the dev server |
-| `validate_cvd_container.bash` (#89) | Not run | No Docker on the dev server |
+| `docker build` of `dockerfile` at `cc6c022` | Pass, 3.5 min | Executed, sgbmavram01 |
+| Repo tests inside the main image | 467 passed, 4 skipped, 14 subtests passed | Executed in the image |
+| `test_ecg_reproducibility.py`, 50 ECGs, fresh `--no-cache` build | Failed on main before any model ran ("Configured models do not match the reference": #113 added `echonext`); fixed in #117. GPU: preprocessing identical, WCR 4/4 bit-exact, BERT max 7.5e-7, EfficientNetV2 max 1.2e-4; passes at `--atol 2e-4`, not 0. CPU: EfficientNetV2 max 8.3e-4 (reference recorded on GPU) | Executed |
+| `test_png_reproducibility.py`, 25 pages | Max diff 2.6e-6 on CPU (reference is CPU), 3.5e-6 on GPU; not 0 | Executed |
+| `validate_cvd_container.bash` (#89) | Image builds and passes its in-image asserts. GPU run cannot start: NGC 26.08 needs CUDA 13.4, host driver is 12.8. Same image on CPU: model execution verified, artifact hashes match, max error 1.2e-7, single vs batch 0 | Executed |
+
+Why not tolerance 0: both references predate `c4ec1c7` (2026-11-27: torch 2.8 to 2.11, transformers 5.10;
+`environment_identical: false`). The model code is main's.
+
+**Host gotchas (sgbmavram01):** the system `python3` (3.9) has a `cluster_info_bot` egg whose `utils` package
+shadows the repo's, so run the test drivers with `python3 -S`. The key in the old checkout's `api_key.json`
+(HF user `jakjak-hw`) gets a 404 on `heartwise/SigLIP-2_BaseEncoder`; Robert's HF token can read it.
 
 **Assumed, not checked:** the README labels "GE MUSE style" and "CardioSoft style" for the two XML layouts.
 
 **Risks:**
-- #101 and #89 went in without a human review.
-- Neither has been run inside its Docker image.
+- #101, #89 and #117 went in without a human review.
+- The CVD image has not run on a GPU (no CUDA 13.4 host).
 
 ## R, Recommendation
 
-1. On a host with Docker, run the #101 reproducibility checks on CPU in a fresh `linux/amd64` build:
-   `python scripts/test_ecg_reproducibility.py` and `python scripts/test_png_reproducibility.py`.
-   The PNG check needs a Hugging Face key with read access to the `heartwise` org, passed with `--api-key-file`.
-2. On a host with Docker and a free GPU, run
-   `bash validate_cvd_container.bash <weights dir> <encoder .pt> <new empty folder>`
-   with the paths in Background.
-3. Ask Jacques for a post-merge review of #101 and #89, and close issue #78 (EfficientNetV2 thresholds).
+1. Decide whether to re-record the ECG and PNG references for the torch 2.11 image (new files; the old ones
+   are never overwritten), so the merge gate can return to tolerance 0.
+2. CVD on GPU needs a host whose driver supports CUDA 13.4, or a CVD base image for CUDA 12.8.
+3. Ask Jacques for a post-merge review of #101, #89 and #117, and close issue #78 (EfficientNetV2 thresholds).
 4. After Jacques approves PR #116, merge it and keep this file and the Notion page in step.
+5. PACS-AI: deploy the WCR signal heads as a new inference model, following Jacques's onboarding flow
+   (plan given in the 2026-12-13 session; nothing started, each publish/deploy step needs Robert's OK).
