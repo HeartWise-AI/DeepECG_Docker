@@ -2,14 +2,14 @@
 
 Mirrors the Notion page "handoff.md: DeepECG_Docker (Docker checks done, PACS-AI plan)" under
 DeepECG Home (https://app.notion.com/p/4350855e87b681bd9358c987f04ea64c).
-Repo: https://github.com/HeartWise-AI/DeepECG_Docker, branch `feat/ra-handoff-sbar` (PR #116).
+Repo: https://github.com/HeartWise-AI/DeepECG_Docker, on `main` (PR #116 squash-merged as `d73d57d`; this correction in PR #120).
 Last update: 2026-12-13 14:10 EST, Robert Avram with Claude Code. **Session closed.**
 
 ## S, Situation
 
 - Done: PRs #101 (PDF inputs), #89 (CLSA incident CVD, own Dockerfile), #102 (merge-gate skill),
-  #106 (README model inventory), #115 (this handoff, first version) and #117 (ECG reproducibility worker fix
-  and Docker check results) are merged. `main` is at `82174be`.
+  #106 (README model inventory), #115 (first handoff), #116 (this handoff) and #117 (ECG reproducibility worker fix
+  and Docker check results) are merged.
 - 2026-12-13: the Docker checks for #101 and #89 were run on sgbmavram01 (Docker, RTX 3090 and A5000,
   driver 570 / CUDA 12.8). Results in Assessment; artifacts in `~/deepecg-docker-build-runs/` there.
 - Merged branches deleted locally and on GitHub on 2026-12-13: `clsa-cvd-task`, `issue_100/pdf-inputs`,
@@ -17,7 +17,7 @@ Last update: 2026-12-13 14:10 EST, Robert Avram with Claude Code. **Session clos
   (#89, #101, #106, #85), so nothing was lost.
 - Running: nothing from this work. No tmux session, background job or GPU job. (On the dev server,
   tmux `ffr_3v`, GPU PID 1561562 and the DeepECG_STROKE Claude session belong to other work.)
-- Waiting on: Jacques's review of PR #116 (this file) and a post-merge review of #117, #118 and #119.
+- Waiting on: Jacques's post-merge review of #116, #117, #118 and #119.
 - Merged on Robert's instruction (2026-12-13, admin squash without review): #118 as `036669c`, #119 as `a479130`.
 - PACS-AI deployment plan approved by Robert on 2026-12-13 (Recommendation 5); steps 1 to 3 started.
 - Open issue: #78 (EfficientNetV2 thresholds missing).
@@ -65,7 +65,8 @@ Last update: 2026-12-13 14:10 EST, Robert Avram with Claude Code. **Session clos
   - 2026-11-15, Robert: fix and merge #101 and #89 without Jacques's review (admin bypass of the 1-approval rule).
   - 2026-12-13, Robert: delete the merged branches; #115 was squash-merged with the admin bypass.
   - 2026-12-13: from now on, session closings follow the `heartwise-session-handoff` skill.
-    Under that skill, inference-repo PRs stay open for Jacques, so this PR (#116) is not merged.
+    Under that skill, inference-repo PRs stay open for Jacques unless Robert explicitly asks to merge.
+  - 2026-12-13 17:13 EST, Robert: force-merge #116 (admin squash without review) as `d73d57d`.
   - 2026-12-13: #117 (test-script fix plus results) was squash-merged with the admin bypass before that rule
     was noticed in this page; it needs Jacques's post-merge review.
 
@@ -104,7 +105,7 @@ shadows the repo's, so run the test drivers with `python3 -S`. The key in the ol
 2. Post-merge review of #119 (Jacques), merged as `a479130`: `validate_cvd_container.bash` through the NGC
    entrypoint. With it the CVD validation passes on GPU (A5000, CUDA 13.4 via forward compatibility on driver 570).
 3. Ask Jacques for a post-merge review of #101, #89 and #117, and close issue #78 (EfficientNetV2 thresholds).
-4. After Jacques approves PR #116, merge it and keep this file and the Notion page in step.
+4. Post-merge review of #116 (Jacques). Keep this file and the Notion page in step at each session close.
 5. PACS-AI: deploy the WCR signal heads as a new inference model, following Jacques's onboarding flow
    (plan approved by Robert on 2026-12-13: https://claude.ai/artifact/GvxWDT417ur6Vk1ZRjdn5Z). Steps 1 to 3 (model
    folder, parity test, pacs-ai-backend PR) are in progress; publish, deploy, dispatch and backfill each still need
