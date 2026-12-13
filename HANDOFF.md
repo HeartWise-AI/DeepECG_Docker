@@ -17,8 +17,9 @@ Last update: 2026-12-13 14:10 EST, Robert Avram with Claude Code. **Session clos
   (#89, #101, #106, #85), so nothing was lost.
 - Running: nothing from this work. No tmux session, background job or GPU job. (On the dev server,
   tmux `ffr_3v`, GPU PID 1561562 and the DeepECG_STROKE Claude session belong to other work.)
-- Waiting on: Jacques's review of PR #116 (this file) and a post-merge review of #117. Robert's go-ahead on the
-  PACS-AI deployment plan (Recommendation 5).
+- Waiting on: Jacques's review of PR #116 (this file) and a post-merge review of #117, #118 and #119.
+- Merged on Robert's instruction (2026-12-13, admin squash without review): #118 as `036669c`, #119 as `a479130`.
+- PACS-AI deployment plan approved by Robert on 2026-12-13 (Recommendation 5); steps 1 to 3 started.
 - Open issue: #78 (EfficientNetV2 thresholds missing).
 
 ## B, Background
@@ -94,15 +95,17 @@ shadows the repo's, so run the test drivers with `python3 -S`. The key in the ol
 
 **Risks:**
 - #101, #89 and #117 went in without a human review.
-- The CVD GPU run and the tolerance-0 references depend on PRs #119 and #118, not yet merged.
+- #118 and #119 were merged without a human review, on Robert's instruction.
 
 ## R, Recommendation
 
-1. Review and merge PR #118 (Jacques): new torch 2.11 CPU references, now the defaults. A second fresh build
-   passes both checks at tolerance 0 (ECG 9/9, PNG 6/6, 0 differing values).
-2. Review and merge PR #119 (Jacques): `validate_cvd_container.bash` through the NGC entrypoint. With it the CVD
-   validation passes on GPU (A5000, CUDA 13.4 via forward compatibility on driver 570).
+1. Post-merge review of #118 (Jacques), merged as `036669c`: new torch 2.11 CPU references, now the defaults. A
+   second fresh build passes both checks at tolerance 0 (ECG 9/9, PNG 6/6, 0 differing values).
+2. Post-merge review of #119 (Jacques), merged as `a479130`: `validate_cvd_container.bash` through the NGC
+   entrypoint. With it the CVD validation passes on GPU (A5000, CUDA 13.4 via forward compatibility on driver 570).
 3. Ask Jacques for a post-merge review of #101, #89 and #117, and close issue #78 (EfficientNetV2 thresholds).
 4. After Jacques approves PR #116, merge it and keep this file and the Notion page in step.
 5. PACS-AI: deploy the WCR signal heads as a new inference model, following Jacques's onboarding flow
-   (plan given in the 2026-12-13 session; nothing started, each publish/deploy step needs Robert's OK).
+   (plan approved by Robert on 2026-12-13: https://claude.ai/artifact/GvxWDT417ur6Vk1ZRjdn5Z). Steps 1 to 3 (model
+   folder, parity test, pacs-ai-backend PR) are in progress; publish, deploy, dispatch and backfill each still need
+   Robert's OK.
