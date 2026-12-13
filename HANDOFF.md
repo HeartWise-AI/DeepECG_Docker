@@ -19,7 +19,8 @@ Last update: 2026-12-13 14:10 EST, Robert Avram with Claude Code. **Session clos
   tmux `ffr_3v`, GPU PID 1561562 and the DeepECG_STROKE Claude session belong to other work.)
 - Waiting on: Jacques's post-merge review of #116, #117, #118 and #119.
 - Merged on Robert's instruction (2026-12-13, admin squash without review): #118 as `036669c`, #119 as `a479130`.
-- PACS-AI deployment plan approved by Robert on 2026-12-13 (Recommendation 5); steps 1 to 3 started.
+- PACS-AI deployment plan approved by Robert on 2026-12-13 (Recommendation 5); steps 1 to 3 done: draft
+  pacs-ai-backend #780 (DeepECG-SSL model, tolerance-0 parity with DeepECG_Docker on one ECG), Jacques to review.
 - Open issue: #78 (EfficientNetV2 thresholds missing).
 
 ## B, Background
@@ -107,6 +108,11 @@ shadows the repo's, so run the test drivers with `python3 -S`. The key in the ol
 3. Ask Jacques for a post-merge review of #101, #89 and #117, and close issue #78 (EfficientNetV2 thresholds).
 4. Post-merge review of #116 (Jacques). Keep this file and the Notion page in step at each session close.
 5. PACS-AI: deploy the WCR signal heads as a new inference model, following Jacques's onboarding flow
-   (plan approved by Robert on 2026-12-13: https://claude.ai/artifact/GvxWDT417ur6Vk1ZRjdn5Z). Steps 1 to 3 (model
-   folder, parity test, pacs-ai-backend PR) are in progress; publish, deploy, dispatch and backfill each still need
-   Robert's OK.
+   (plan approved by Robert on 2026-12-13: https://claude.ai/artifact/GvxWDT417ur6Vk1ZRjdn5Z). Steps 1 to 3 are done
+   in draft pacs-ai-backend #780 (`model-examples/DeepECG-SSL`): 50/50 decoded DICOM signals equal this repo's input,
+   every probability equals this repo scoring the same ECG alone (max difference 0.0), verify-model PASS_WITH_SKIPS,
+   34 tests. Questions for Jacques in #780: (a) preprocessing is cohort-dependent, so one ECG alone vs inside the
+   batch of 50 moves outputs by up to 0.08 (LVEF < 50) and 0.10 (one pattern), 0 LVEF/AF flags and 2/3,800 pattern
+   flags change: is one-ECG preprocessing the intended single-ECG behaviour? (b) `clean_and_process_ecg_leads`
+   takes 84-87 s on at least 5 of the 50 ECGs (median 0.1 s); a speed-up should land here first. (c) performance
+   figures for the model facts. Publish, deploy, dispatch and backfill each still need Robert's OK.
