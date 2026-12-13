@@ -207,7 +207,7 @@ def main():
     parser.add_argument('--ecg-dir', type=Path, default=Path('/mnt/data1/datasets/unit_tests/ECGs'),
                         help='Test ECG root containing xml/ and npy/ (default: /mnt/data1/datasets/unit_tests/ECGs)')
     parser.add_argument('--input-csv', type=Path, required=True, help='CSV with diagnosis text, binary labels, and ECG filenames')
-    parser.add_argument('--reference', type=Path, default=Path(__file__).resolve().parents[1] / 'tests/fixtures/reproducibility/data_rows_reproducibility_50.reference.json', help='Saved expected outputs; never overwritten by the test')
+    parser.add_argument('--reference', type=Path, default=Path(__file__).resolve().parents[1] / 'tests/fixtures/reproducibility/data_rows_reproducibility_50.torch211-cpu.reference.json', help='Saved expected outputs; never overwritten by the test')
     parser.add_argument('--api-key-file', type=Path, default=Path('api_key.json'),
                         help='Optional API-key JSON; created empty when missing')
     parser.add_argument('--work-dir', type=Path, required=True, help='New private artifact directory')

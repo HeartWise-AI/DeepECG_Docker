@@ -722,7 +722,7 @@ compare with saved reference predictions:
 python scripts/test_ecg_reproducibility.py \
   --ecg-dir /mnt/data1/datasets/unit_tests/ECGs \
   --input-csv "$PWD/tests/fixtures/reproducibility/data_rows_reproducibility_50.csv" \
-  --reference "$PWD/tests/fixtures/reproducibility/data_rows_reproducibility_50.reference.json" \
+  --reference "$PWD/tests/fixtures/reproducibility/data_rows_reproducibility_50.torch211-cpu.reference.json" \
   --api-key-file "$PWD/api_key.json" \
   --work-dir /path/to/new/private/test-results \
   --gpu 0
@@ -751,8 +751,10 @@ the default is zero. A nonzero exit means the test did not pass. The input CSV
 and ECG hashes must match the reference. Environment differences (package versions,
 fairseq commit, Python, CUDA, and GPU model) are reported separately.
 
-The fixed reference is `tests/fixtures/reproducibility/data_rows_reproducibility_50.reference.json`
-(the default for `--reference`). It contains raw predictions for all 50 ECGs:
+The fixed reference is `tests/fixtures/reproducibility/data_rows_reproducibility_50.torch211-cpu.reference.json`
+(the default for `--reference`), recorded on CPU with the torch 2.11 image on 2026-12-13. The earlier
+`data_rows_reproducibility_50.reference.json` (torch 2.8, GPU) is kept for comparison; the image no longer
+matches it at tolerance zero (EfficientNetV2 differs by up to 1.2e-4, WCR is identical on GPU). It contains raw predictions for all 50 ECGs:
 BERT's 77 probabilities, both signal models' 77 probabilities, and six binary
 model probabilities per ECG. It was saved from the validated full pipeline run.
 The test never regenerates or overwrites it. The reference and input CSV live in
@@ -802,7 +804,7 @@ approved ECG pages under `/mnt/data1/datasets/unit_tests/ECGs/png`:
 python scripts/test_png_reproducibility.py \
   --png-dir /mnt/data1/datasets/unit_tests/ECGs/png \
   --input-csv "$PWD/tests/fixtures/reproducibility/data_rows_png_reproducibility_25.csv" \
-  --reference "$PWD/tests/fixtures/reproducibility/data_rows_png_reproducibility_25.reference.json" \
+  --reference "$PWD/tests/fixtures/reproducibility/data_rows_png_reproducibility_25.torch211-cpu.reference.json" \
   --api-key-file "$PWD/api_key.json" \
   --work-dir /path/to/new/private/png-test-results
 ```
