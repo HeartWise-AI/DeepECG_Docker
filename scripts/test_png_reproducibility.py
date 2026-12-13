@@ -189,7 +189,7 @@ def main():
                         help='CSV with one ECG page per row and every task column')
     parser.add_argument('--reference', type=Path,
                         default=Path(__file__).resolve().parents[1]
-                        / 'tests/fixtures/reproducibility/data_rows_png_reproducibility_25.reference.json')
+                        / 'tests/fixtures/reproducibility/data_rows_png_reproducibility_25.torch211-cpu.reference.json')
     parser.add_argument('--record-reference', action='store_true',
                         help='Create --reference once; refuses to overwrite an existing file')
     parser.add_argument('--api-key-file', type=Path, default=Path('api_key.json'))
