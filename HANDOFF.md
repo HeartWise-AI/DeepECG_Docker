@@ -28,9 +28,6 @@ Last updated 2026-12-13 11:15 ET by Robert Avram (Claude Code session). Mirrored
    Inputs: weights `/media/data1/models/DeepECG-SSL/DeepECG_SSL_WCRv2_CLSA_CVD_v1/weights`, encoder
    `/media/data1/models/DeepECG-SSL/wcr-v2/deepecg-ssl-v2-wcr-amp-preserved-encoder.pt`, an empty output folder.
 3. Issue #78: EfficientNetV2 thresholds.
-4. Local branch cleanup on the dev server: `clsa-cvd-task`, `issue_100/pdf-inputs` and
-   `feat/ra-readme-model-inventory` are merged (squash); the remote `issue_100/pdf-inputs` still exists.
-   `feat/deepecg-png-siglip2` is 25 commits behind main and holds 3 unmerged commits: check with its author before deleting.
 
 ## How to run the tests on the dev server (no Docker there)
 
@@ -54,3 +51,6 @@ CLSA CVD real-weight test: system Python 3.12 (torch 2.14 nv26.08) with
 
 - 2026-11-15, Robert: CLSA CVD stays in its own Dockerfile (`Dockerfile.clsa-cvd`), an exception to "one Docker per modality".
 - 2026-11-15, Robert: fix and merge #101 and #89 without waiting for Jacques's review.
+- 2026-12-13, Robert: delete the merged branches. `clsa-cvd-task`, `issue_100/pdf-inputs`,
+  `feat/ra-readme-model-inventory` and `feat/deepecg-png-siglip2` were deleted (local and remote); each tip was
+  the head of an already-merged PR (#89, #101, #106, #85), so nothing was lost.
