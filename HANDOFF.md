@@ -94,13 +94,14 @@ shadows the repo's, so run the test drivers with `python3 -S`. The key in the ol
 
 **Risks:**
 - #101, #89 and #117 went in without a human review.
-- The CVD image has not run on a GPU (no CUDA 13.4 host).
+- The CVD GPU run and the tolerance-0 references depend on PRs #119 and #118, not yet merged.
 
 ## R, Recommendation
 
-1. Decide whether to re-record the ECG and PNG references for the torch 2.11 image (new files; the old ones
-   are never overwritten), so the merge gate can return to tolerance 0.
-2. CVD on GPU needs a host whose driver supports CUDA 13.4, or a CVD base image for CUDA 12.8.
+1. Review and merge PR #118 (Jacques): new torch 2.11 CPU references, now the defaults. A second fresh build
+   passes both checks at tolerance 0 (ECG 9/9, PNG 6/6, 0 differing values).
+2. Review and merge PR #119 (Jacques): `validate_cvd_container.bash` through the NGC entrypoint. With it the CVD
+   validation passes on GPU (A5000, CUDA 13.4 via forward compatibility on driver 570).
 3. Ask Jacques for a post-merge review of #101, #89 and #117, and close issue #78 (EfficientNetV2 thresholds).
 4. After Jacques approves PR #116, merge it and keep this file and the Notion page in step.
 5. PACS-AI: deploy the WCR signal heads as a new inference model, following Jacques's onboarding flow
