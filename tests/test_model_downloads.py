@@ -204,6 +204,8 @@ class SetupTests(unittest.TestCase):
         for filename in (
             'data_rows_reproducibility_50.reference.json',
             'data_rows_png_reproducibility_25.reference.json',
+            'data_rows_reproducibility_50.torch211-cpu.reference.json',
+            'data_rows_png_reproducibility_25.torch211-cpu.reference.json',
         ):
             reference = json.loads((fixtures / filename).read_text())
             for name, entry in reference['model_manifest'].items():
