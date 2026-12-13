@@ -1,6 +1,6 @@
 # HANDOFF: DeepECG_Docker
 
-Last updated 2026-12-13 11:15 ET by Robert Avram (Claude Code session). Mirrored in Notion:
+Last updated 2026-12-13 13:40 ET by Robert Avram (Claude Code session). Mirrored in Notion:
 "handoff.md: DeepECG_Docker" under DeepECG Home.
 
 ## Current state
@@ -20,14 +20,34 @@ Last updated 2026-12-13 11:15 ET by Robert Avram (Claude Code session). Mirrored
 
 #101 and #89 were merged with the admin bypass of the 1-approval rule, at Robert's request in the session.
 
+## 2026-12-13 Docker checks (host sgbmavram01, Docker 2x GPU, driver 570 / CUDA 12.8)
+
+Main at `cc6c022` plus the worker fix in `scripts/ecg_repro_worker.py` (this PR). Artifacts in
+`~/deepecg-docker-build-runs/` on sgbmavram01.
+
+| Check | Result |
+| --- | --- |
+| `docker build` of `dockerfile` | PASS, 3.5 min, image `deepecg-docker:main-cc6c022` |
+| Repo tests inside that image | 467 passed, 4 skipped, 14 subtests passed |
+| #101 `test_ecg_reproducibility.py` (50 ECGs, fresh `--no-cache` build) | Worker failed on main ("Configured models do not match the reference": #113 added `echonext`); fixed here. GPU run: preprocessing identical, WCR 4/4 bit-exact, BERT max 7.5e-7, EfficientNetV2 max 1.2e-4; passes at `--atol 2e-4`, not at 0 |
+| #101 `test_png_reproducibility.py` (25 pages) | Runs end to end. Max diff 3.5e-6 (GPU) / 2.6e-6 (CPU); not 0 |
+| #89 `validate_cvd_container.bash` | Image builds and passes its in-image asserts. GPU run impossible here: NGC 26.08 needs CUDA 13.4, host driver is 12.8. Same image run on CPU: PASS, 5 folds strict, artifact hashes match, max error 1.2e-7, single vs batch 0 |
+
+Why not tolerance 0: both references were recorded before `c4ec1c7` (2026-11-27, torch 2.8 to 2.11,
+transformers 5.10). `environment_identical` is false; the model code is main's.
+
+Host gotchas: the system `python3` (3.9) has a `cluster_info_bot` egg whose `utils` package shadows the repo's,
+so run the test drivers with `python3 -S`. The key in the old checkout's `api_key.json` (HF user `jakjak-hw`)
+cannot read `heartwise/SigLIP-2_BaseEncoder`; use a key with `heartwise` org read access. On this host the
+model folders are under `/mnt/data1/models`, not `/media/data1/models`.
+
 ## Not yet done (next steps)
 
-1. Run the in-Docker reproducibility checks for #101 (`scripts/test_ecg_reproducibility.py`,
-   `scripts/test_png_reproducibility.py`, CPU, fresh `linux/amd64` build). Needs a host with Docker.
-2. Run `validate_cvd_container.bash` for #89 (docker build of `Dockerfile.clsa-cvd` plus a GPU run).
-   Inputs: weights `/media/data1/models/DeepECG-SSL/DeepECG_SSL_WCRv2_CLSA_CVD_v1/weights`, encoder
-   `/media/data1/models/DeepECG-SSL/wcr-v2/deepecg-ssl-v2-wcr-amp-preserved-encoder.pt`, an empty output folder.
+1. Decide whether to re-record the ECG and PNG references for the torch 2.11 image (new files; the old ones
+   are never overwritten) so the gate can go back to tolerance 0.
+2. CVD on GPU needs a host whose driver supports CUDA 13.4, or a CVD base image built for CUDA 12.8.
 3. Issue #78: EfficientNetV2 thresholds.
+4. PACS-AI deployment of the signal models: plan in the 2026-12-13 session (not started).
 
 ## How to run the tests on the dev server (no Docker there)
 
