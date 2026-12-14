@@ -1,9 +1,9 @@
 # HANDOFF: DeepECG_Docker
 
-Mirrors the Notion page "handoff.md: DeepECG_Docker (Docker checks done, PACS-AI plan)" under
+Mirrors the Notion page "handoff.md: DeepECG_Docker (all merged, PACS-AI stopped)" under
 DeepECG Home (https://app.notion.com/p/4350855e87b681bd9358c987f04ea64c).
 Repo: https://github.com/HeartWise-AI/DeepECG_Docker, on `main` (PR #116 squash-merged as `d73d57d`; this correction in PR #120).
-Last update: 2026-12-13 14:10 EST, Robert Avram with Claude Code. **Session closed.**
+Last update: 2026-12-13 20:20 EST, Robert Avram with Claude Code. **Session closed.**
 
 ## S, Situation
 
@@ -19,7 +19,8 @@ Last update: 2026-12-13 14:10 EST, Robert Avram with Claude Code. **Session clos
   tmux `ffr_3v`, GPU PID 1561562 and the DeepECG_STROKE Claude session belong to other work.)
 - Waiting on: Jacques's post-merge review of #116, #117, #118 and #119.
 - Merged on Robert's instruction (2026-12-13, admin squash without review): #118 as `036669c`, #119 as `a479130`.
-- PACS-AI deployment plan approved by Robert on 2026-12-13 (Recommendation 5); steps 1 to 3 started.
+- PACS-AI: not pursued. Robert stopped the DeepECG-SSL deployment on 2026-12-13 (19:24 EST): draft
+  pacs-ai-backend #780 and the handoff PR #121 were closed unmerged; branch `feat/ra-handoff-pacs-ai-pr` is kept.
 - Open issue: #78 (EfficientNetV2 thresholds missing).
 
 ## B, Background
@@ -67,6 +68,7 @@ Last update: 2026-12-13 14:10 EST, Robert Avram with Claude Code. **Session clos
   - 2026-12-13: from now on, session closings follow the `heartwise-session-handoff` skill.
     Under that skill, inference-repo PRs stay open for Jacques unless Robert explicitly asks to merge.
   - 2026-12-13 17:13 EST, Robert: force-merge #116 (admin squash without review) as `d73d57d`.
+  - 2026-12-13 19:24 EST, Robert: do not pursue the PACS-AI DeepECG-SSL deployment (#780 and #121 closed).
   - 2026-12-13: #117 (test-script fix plus results) was squash-merged with the admin bypass before that rule
     was noticed in this page; it needs Jacques's post-merge review.
 
@@ -106,7 +108,6 @@ shadows the repo's, so run the test drivers with `python3 -S`. The key in the ol
    entrypoint. With it the CVD validation passes on GPU (A5000, CUDA 13.4 via forward compatibility on driver 570).
 3. Ask Jacques for a post-merge review of #101, #89 and #117, and close issue #78 (EfficientNetV2 thresholds).
 4. Post-merge review of #116 (Jacques). Keep this file and the Notion page in step at each session close.
-5. PACS-AI: deploy the WCR signal heads as a new inference model, following Jacques's onboarding flow
-   (plan approved by Robert on 2026-12-13: https://claude.ai/artifact/GvxWDT417ur6Vk1ZRjdn5Z). Steps 1 to 3 (model
-   folder, parity test, pacs-ai-backend PR) are in progress; publish, deploy, dispatch and backfill each still need
-   Robert's OK.
+5. PACS-AI: nothing to do. The DeepECG-SSL deployment was stopped on 2026-12-13 (pacs-ai-backend #780 closed).
+   Its parity work stays on the closed #780 and on branch `feat/ra-handoff-pacs-ai-pr` here if it is resumed. Plan:
+   https://claude.ai/artifact/GvxWDT417ur6Vk1ZRjdn5Z.
